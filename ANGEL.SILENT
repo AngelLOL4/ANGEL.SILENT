@@ -1,0 +1,346 @@
+local Config = {
+    Enabled = true,
+    Distance = 27,
+    TargetMode = "cursor", -- "cursor" or "center"
+    PartChangeInterval = 0.5,
+}
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local TweenService = game:GetService("TweenService")
+local CoreGui = game:GetService("CoreGui")
+local SoundService = game:GetService("SoundService")
+
+local localPlayer = Players.LocalPlayer
+local targetPosition = nil
+local selectedCharacter = nil
+local selectedPart = nil
+local lastPartChange = 0
+local random = Random.new()
+
+-- =========================================================
+-- CUSTOM EXECUTION NOTIFICATION ("Made by Angel | @cosmo123_56")
+-- =========================================================
+local function showExecutionNotification()
+    task.spawn(function()
+        local guiParent = (gethui and gethui()) or CoreGui
+        local oldNotif = guiParent:FindFirstChild("Angel_ExecNotification")
+        if oldNotif then
+            oldNotif:Destroy()
+        end
+
+        local notifGui = Instance.new("ScreenGui")
+        notifGui.Name = "Angel_ExecNotification"
+        notifGui.ResetOnSpawn = false
+        notifGui.IgnoreGuiInset = true
+        notifGui.DisplayOrder = 999
+        notifGui.Parent = guiParent
+
+        -- Main Toast Card (starts off-screen to the right)
+        local card = Instance.new("Frame")
+        card.Name = "ToastCard"
+        card.Size = UDim2.fromOffset(295, 74)
+        card.Position = UDim2.new(1, 20, 1, -94)
+        card.BackgroundColor3 = Color3.fromRGB(13, 18, 15)
+        card.BorderSizePixel = 0
+        card.ClipsDescendants = true
+        card.Parent = notifGui
+
+        local cardCorner = Instance.new("UICorner")
+        cardCorner.CornerRadius = UDim.new(0, 10)
+        cardCorner.Parent = card
+
+        local cardStroke = Instance.new("UIStroke")
+        cardStroke.Color = Color3.fromRGB(46, 213, 115)
+        cardStroke.Thickness = 1.4
+        cardStroke.Transparency = 0.2
+        cardStroke.Parent = card
+
+        -- Left Emerald Accent Bar
+        local accentBar = Instance.new("Frame")
+        accentBar.Size = UDim2.new(0, 4, 1, 0)
+        accentBar.Position = UDim2.fromOffset(0, 0)
+        accentBar.BackgroundColor3 = Color3.fromRGB(46, 213, 115)
+        accentBar.BorderSizePixel = 0
+        accentBar.Parent = card
+
+        -- Creator Avatar Badge
+        local avatar = Instance.new("ImageLabel")
+        avatar.Size = UDim2.fromOffset(44, 44)
+        avatar.Position = UDim2.fromOffset(14, 12)
+        avatar.BackgroundColor3 = Color3.fromRGB(22, 30, 25)
+        avatar.BorderSizePixel = 0
+        avatar.Image = ""
+        avatar.Parent = card
+
+        local avatarCorner = Instance.new("UICorner")
+        avatarCorner.CornerRadius = UDim.new(1, 0)
+        avatarCorner.Parent = avatar
+
+        local avatarStroke = Instance.new("UIStroke")
+        avatarStroke.Color = Color3.fromRGB(46, 213, 115)
+        avatarStroke.Thickness = 1.2
+        avatarStroke.Parent = avatar
+
+        -- Load cosmo123_56 headshot asynchronously
+        task.spawn(function()
+            local okId, userId = pcall(function()
+                return Players:GetUserIdFromNameAsync("cosmo123_56")
+            end)
+            if okId and userId then
+                local okThumb, thumb = pcall(function()
+                    return Players:GetUserThumbnailAsync(
+                        userId,
+                        Enum.ThumbnailType.HeadShot,
+                        Enum.ThumbnailSize.Size150x150
+                    )
+                end)
+                if okThumb and thumb and avatar.Parent then
+                    avatar.Image = thumb
+                end
+            end
+        end)
+
+        -- Header Title ("Made by Angel")
+        local titleLbl = Instance.new("TextLabel")
+        titleLbl.Size = UDim2.new(1, -72, 0, 20)
+        titleLbl.Position = UDim2.fromOffset(68, 11)
+        titleLbl.BackgroundTransparency = 1
+        titleLbl.Font = Enum.Font.GothamBold
+        titleLbl.TextSize = 14
+        titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+        titleLbl.TextColor3 = Color3.fromRGB(46, 213, 115)
+        titleLbl.Text = "Made by Angel"
+        titleLbl.Parent = card
+
+        -- Subtitle ("User: @cosmo123_56 • Silent Loaded")
+        local subLbl = Instance.new("TextLabel")
+        subLbl.Size = UDim2.new(1, -72, 0, 16)
+        subLbl.Position = UDim2.fromOffset(68, 31)
+        subLbl.BackgroundTransparency = 1
+        subLbl.Font = Enum.Font.GothamMedium
+        subLbl.TextSize = 11
+        subLbl.TextXAlignment = Enum.TextXAlignment.Left
+        subLbl.TextColor3 = Color3.fromRGB(220, 232, 225)
+        subLbl.Text = "User: @cosmo123_56"
+        subLbl.Parent = card
+
+        -- Status Tag
+        local statusLbl = Instance.new("TextLabel")
+        statusLbl.Size = UDim2.new(1, -72, 0, 14)
+        statusLbl.Position = UDim2.fromOffset(68, 48)
+        statusLbl.BackgroundTransparency = 1
+        statusLbl.Font = Enum.Font.Gotham
+        statusLbl.TextSize = 10
+        statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+        statusLbl.TextColor3 = Color3.fromRGB(140, 160, 148)
+        statusLbl.Text = "Silent Aim Executed • Range: " .. tostring(Config.Distance)
+        statusLbl.Parent = card
+
+        -- Bottom Timer Progress Bar
+        local progressBg = Instance.new("Frame")
+        progressBg.Size = UDim2.new(1, -4, 0, 3)
+        progressBg.Position = UDim2.new(0, 4, 1, -3)
+        progressBg.BackgroundColor3 = Color3.fromRGB(25, 34, 28)
+        progressBg.BorderSizePixel = 0
+        progressBg.Parent = card
+
+        local progressFill = Instance.new("Frame")
+        progressFill.Size = UDim2.new(1, 0, 1, 0)
+        progressFill.BackgroundColor3 = Color3.fromRGB(46, 213, 115)
+        progressFill.BorderSizePixel = 0
+        progressFill.Parent = progressBg
+
+        -- Subtle Notification Chime
+        pcall(function()
+            local snd = Instance.new("Sound")
+            snd.SoundId = "rbxassetid://9118823101"
+            snd.Volume = 0.35
+            snd.Parent = SoundService
+            snd:Play()
+            snd.Ended:Connect(function()
+                snd:Destroy()
+            end)
+        end)
+
+        -- Slide In
+        local displayDuration = 4.2
+        TweenService:Create(
+            card,
+            TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+            { Position = UDim2.new(1, -311, 1, -94) }
+        ):Play()
+
+        -- Shrink Progress Bar
+        TweenService:Create(
+            progressFill,
+            TweenInfo.new(displayDuration, Enum.EasingStyle.Linear),
+            { Size = UDim2.new(0, 0, 1, 0) }
+        ):Play()
+
+        task.wait(displayDuration)
+
+        -- Slide Out & Cleanup
+        if card and card.Parent then
+            local outTween = TweenService:Create(
+                card,
+                TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
+                { Position = UDim2.new(1, 20, 1, -94) }
+            )
+            outTween:Play()
+            outTween.Completed:Wait()
+        end
+
+        if notifGui and notifGui.Parent then
+            notifGui:Destroy()
+        end
+    end)
+end
+
+showExecutionNotification()
+
+-- =========================================================
+-- SILENT AIM LOGIC
+-- =========================================================
+local bodyPartNames = {
+    "Head",
+    "Torso", "UpperTorso", "LowerTorso",
+    "Left Arm", "Right Arm", "Left Leg", "Right Leg",
+    "LeftUpperArm", "LeftLowerArm", "LeftHand",
+    "RightUpperArm", "RightLowerArm", "RightHand",
+    "LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
+    "RightUpperLeg", "RightLowerLeg", "RightFoot",
+}
+
+local function clearTarget()
+    targetPosition = nil
+    selectedCharacter = nil
+    selectedPart = nil
+end
+
+local function getAvailableParts(character, camera)
+    local parts = {}
+
+    for _, name in ipairs(bodyPartNames) do
+        local part = character:FindFirstChild(name)
+
+        if part and part:IsA("BasePart") then
+            local distance = (part.Position - camera.CFrame.Position).Magnitude
+            local _, onScreen = camera:WorldToViewportPoint(part.Position)
+
+            if distance <= Config.Distance and onScreen then
+                table.insert(parts, part)
+            end
+        end
+    end
+
+    return parts
+end
+
+local function updateTarget()
+    local camera = Workspace.CurrentCamera
+
+    if not Config.Enabled or not camera then
+        clearTarget()
+        return
+    end
+
+    local referencePos
+
+    if Config.TargetMode == "cursor" then
+        referencePos = UserInputService:GetMouseLocation()
+    else
+        referencePos = Vector2.new(
+            camera.ViewportSize.X / 2,
+            camera.ViewportSize.Y / 2
+        )
+    end
+
+    local closestCharacter = nil
+    local minScreenDist = math.huge
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= localPlayer then
+            local character = player.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local root = character and (
+                character:FindFirstChild("HumanoidRootPart")
+                or character:FindFirstChild("Torso")
+            )
+
+            if humanoid and humanoid.Health > 0 and root then
+                local worldDist = (root.Position - camera.CFrame.Position).Magnitude
+
+                if worldDist <= Config.Distance then
+                    local screenPos, onScreen = camera:WorldToViewportPoint(root.Position)
+
+                    if onScreen then
+                        local screenVec = Vector2.new(screenPos.X, screenPos.Y)
+                        local screenDist = (screenVec - referencePos).Magnitude
+
+                        if screenDist < minScreenDist then
+                            minScreenDist = screenDist
+                            closestCharacter = character
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if not closestCharacter then
+        clearTarget()
+        return
+    end
+
+    local parts = getAvailableParts(closestCharacter, camera)
+
+    if #parts == 0 then
+        clearTarget()
+        return
+    end
+
+    local now = os.clock()
+    local currentPartValid = false
+
+    for _, part in ipairs(parts) do
+        if part == selectedPart then
+            currentPartValid = true
+            break
+        end
+    end
+
+    if closestCharacter ~= selectedCharacter
+        or not currentPartValid
+        or now - lastPartChange >= Config.PartChangeInterval then
+        selectedCharacter = closestCharacter
+        selectedPart = parts[random:NextInteger(1, #parts)]
+        lastPartChange = now
+    end
+
+    targetPosition = selectedPart.Position
+end
+
+local oldNamecall
+oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+    local method = getnamecallmethod()
+
+    if Config.Enabled and targetPosition and self == Workspace and method == "Raycast" then
+        local args = {...}
+
+        if typeof(args[1]) == "Vector3" and typeof(args[2]) == "Vector3" then
+            local direction = targetPosition - args[1]
+
+            if direction.Magnitude > 0 then
+                args[2] = direction.Unit * Config.Distance
+                return oldNamecall(self, unpack(args))
+            end
+        end
+    end
+
+    return oldNamecall(self, ...)
+end))
+
+RunService.RenderStepped:Connect(updateTarget)
